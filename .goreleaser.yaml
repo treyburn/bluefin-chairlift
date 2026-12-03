@@ -24,6 +24,11 @@ gomod:
 
 before:
   hooks:
+    # Release jobs start with an empty module cache (actions/setup-go
+    # `cache: false`); retry a transient proxy failure before publishing
+    # starts (#775). This must stay first so `go mod tidy` below runs from a
+    # populated cache.
+    - scripts/go-mod-download.sh
     - go mod tidy
 
 

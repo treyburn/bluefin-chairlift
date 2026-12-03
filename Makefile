@@ -63,8 +63,12 @@ CGO_ENABLED=0
 
 all: deps build
 
+# Fetch modules through the bounded retry in scripts/go-mod-download.sh:
+# release jobs start with an empty module cache (actions/setup-go sets
+# `cache: false`), and one transient proxy stream reset must not fail a tag
+# before the build starts (#775).
 deps:
-	$(GOMOD) download
+	GO=$(GOCMD) scripts/go-mod-download.sh
 
 tidy:
 	$(GOMOD) tidy
@@ -72,7 +76,7 @@ tidy:
 # `schemas` is a prerequisite because a binary that writes a key the compiled
 # schema does not carry fails at runtime with "No such key" — a confusing way
 # to discover build/schemas went stale after the gschema gained one.
-build: schemas
+build: schemas deps
 	@mkdir -p $(BUILD_DIR)
 	CGO_ENABLED=$(CGO_ENABLED) $(GOBUILD) $(E2E_COVER_FLAG) -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/chairlift
 	CGO_ENABLED=$(CGO_ENABLED) $(GOBUILD) $(E2E_COVER_FLAG) -o $(BUILD_DIR)/$(HELPER_NAME) ./cmd/chairlift-updex-helper
@@ -112,7 +116,7 @@ E2E_COVER_FLAG=$(if $(E2E_COVERDIR),-cover -covermode=atomic,)
 build-e2e: build build-e2e-gui
 
 # AT-SPI needs only the tagged GUI, not the installed helper binaries.
-build-e2e-gui: schemas
+build-e2e-gui: schemas deps
 	@mkdir -p $(E2E_BUILD_DIR)
 	CGO_ENABLED=$(CGO_ENABLED) $(GOBUILD) $(E2E_COVER_FLAG) -tags $(E2E_TAGS) -o $(E2E_BUILD_DIR)/$(BINARY_NAME) ./cmd/chairlift
 
@@ -342,7 +346,7 @@ uninstall:
 # build/chairlift is left runnable on this host. A host-arch-only build would
 # let an arm64 compile failure pass locally and break CI.
 .PHONY: ci
-ci:
+ci: deps
 	@echo "==> verify: go.mod is tidy"
 	$(GOMOD) tidy
 	git diff --exit-code go.mod go.sum
